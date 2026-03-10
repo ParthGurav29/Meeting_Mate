@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Google Meet Notes – AI Minute Taker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Roboto:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --g-blue:#1a73e8; --g-blue-light:#e8f0fe; --g-blue-dark:#1557b0;
+      --g-red:#ea4335;  --g-red-light:#fce8e6;
+      --g-green:#34a853; --g-green-light:#e6f4ea;
+      --g-yellow:#fbbc04;
+      --g-grey-50:#f8f9fa; --g-grey-100:#f1f3f4; --g-grey-200:#e8eaed;
+      --g-grey-300:#dadce0; --g-grey-500:#9aa0a6; --g-grey-700:#5f6368; --g-grey-900:#202124;
+      --g-surface:#ffffff;
+      --radius-xs:4px; --radius-sm:8px; --radius:12px; --radius-lg:16px; --radius-pill:999px;
+      --shadow-1:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15);
+      --shadow-2:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);
+      --shadow-3:0 4px 8px rgba(60,64,67,.3),0 8px 16px 6px rgba(60,64,67,.15);
+    }
+    body { font-family:'Google Sans','Roboto',sans-serif; background:var(--g-grey-100); color:var(--g-grey-900); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+    /* ── HEADER ── */
+    header { height:64px; background:var(--g-surface); border-bottom:1px solid var(--g-grey-200); display:flex; align-items:center; padding:0 20px 0 16px; gap:12px; flex-shrink:0; z-index:100; }
+    .header-logo { display:flex; align-items:center; gap:6px; text-decoration:none; }
+    .header-product { font-size:22px; font-weight:400; color:var(--g-grey-700); letter-spacing:-0.3px; }
+    .header-product span { color:var(--g-grey-900); }
+    .header-divider { width:1px; height:24px; background:var(--g-grey-300); margin:0 8px; }
+    .header-badge { font-size:11px; font-weight:500; color:var(--g-blue); background:var(--g-blue-light); padding:3px 10px; border-radius:var(--radius-pill); }
+    .header-right { margin-left:auto; display:flex; align-items:center; gap:8px; }
+    .status-chip { display:flex; align-items:center; gap:6px; padding:5px 14px; border-radius:var(--radius-pill); font-size:12px; font-weight:500; background:var(--g-grey-100); border:1px solid var(--g-grey-300); color:var(--g-grey-700); transition:all 0.25s; user-select:none; }
+    .status-chip.rec  { background:#fce8e6; border-color:#f28b82; color:#c5221f; }
+    .status-chip.live { background:#e6f4ea; border-color:#81c995; color:#137333; }
+    .status-dot { width:8px; height:8px; border-radius:50%; background:currentColor; }
+    .status-dot.blink { animation:blink 1.1s infinite; }
+    @keyframes blink { 0%,100%{opacity:1}50%{opacity:.25} }
+    .icon-btn { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:transparent; border:none; cursor:pointer; color:var(--g-grey-700); transition:background 0.15s; }
+    .icon-btn:hover { background:var(--g-grey-100); }
+    .icon-btn .material-icons-round { font-size:20px; }
+    .avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#4285f4,#0d47a1); display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px; font-weight:600; cursor:pointer; flex-shrink:0; }
+
+    /* ── LAYOUT ── */
+    .app-body { flex:1; display:grid; grid-template-columns:290px 1fr 360px; overflow:hidden; }
+
+    /* ── SIDEBAR ── */
+    .sidebar { background:var(--g-surface); border-right:1px solid var(--g-grey-200); display:flex; flex-direction:column; overflow:hidden; }
+    .sidebar-scroll { flex:1; overflow-y:auto; padding:16px 16px 24px; display:flex; flex-direction:column; gap:18px; }
+    .sidebar-scroll::-webkit-scrollbar { width:6px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background:var(--g-grey-300); border-radius:99px; }
+    .s-title { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.8px; color:var(--g-grey-700); margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+    .s-title .material-icons-round { font-size:15px; }
+    .h-divider { height:1px; background:var(--g-grey-200); }
+
+    /* ── BUTTONS ── */
+    .m-btn { display:flex; align-items:center; justify-content:center; gap:8px; padding:0 24px; height:40px; border-radius:var(--radius-pill); border:none; cursor:pointer; font-family:'Google Sans',sans-serif; font-size:14px; font-weight:500; letter-spacing:0.25px; transition:box-shadow 0.2s,background 0.2s; width:100%; }
+    .m-btn .material-icons-round { font-size:18px; }
+    .m-btn:active { transform:scale(0.98); }
+    .m-btn:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+    .m-btn-green  { background:var(--g-green);  color:#fff; }
+    .m-btn-green:hover:not(:disabled)  { box-shadow:0 1px 3px rgba(52,168,83,.4),0 4px 8px rgba(52,168,83,.2); }
+    .m-btn-red    { background:var(--g-red);    color:#fff; }
+    .m-btn-red:hover:not(:disabled)    { box-shadow:0 1px 3px rgba(234,67,53,.4),0 4px 8px rgba(234,67,53,.2); }
+    .m-btn-blue   { background:var(--g-blue);   color:#fff; }
+    .m-btn-blue:hover:not(:disabled)   { box-shadow:0 1px 3px rgba(26,115,232,.4),0 4px 8px rgba(26,115,232,.2); }
+    .m-btn-tonal  { background:var(--g-blue-light); color:var(--g-blue); }
+    .m-btn-tonal:hover:not(:disabled)  { background:#d2e3fc; }
+    .m-btn-outline { background:transparent; color:var(--g-grey-700); border:1px solid var(--g-grey-300); }
+    .m-btn-outline:hover:not(:disabled){ background:var(--g-grey-50); }
+
+    /* ── VIZ ── */
+    .vis-card { background:var(--g-grey-50); border:1px solid var(--g-grey-200); border-radius:var(--radius); padding:14px 16px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+    #audioCanvas { width:100%; height:52px; border-radius:var(--radius-xs); }
+    .vis-label { font-size:12px; color:var(--g-grey-700); display:flex; align-items:center; gap:5px; }
+    .vis-label .material-icons-round { font-size:14px; }
+
+    /* ── STATS ── */
+    .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .stat-tile { background:var(--g-grey-50); border:1px solid var(--g-grey-200); border-radius:var(--radius-sm); padding:12px; text-align:center; }
+    .stat-num { font-size:24px; font-weight:700; color:var(--g-blue); line-height:1; }
+    .stat-lbl { font-size:11px; color:var(--g-grey-700); margin-top:3px; font-weight:500; }
+
+    /* ── SUMMARY BOX ── */
+    .summary-card { background:var(--g-grey-50); border:1px solid var(--g-grey-200); border-radius:var(--radius); padding:14px; min-height:80px; max-height:160px; overflow-y:auto; font-size:13px; line-height:1.7; color:var(--g-grey-900); }
+    .summary-card::-webkit-scrollbar { width:4px; }
+    .summary-card::-webkit-scrollbar-thumb { background:var(--g-grey-300); border-radius:99px; }
+    .summary-empty { color:var(--g-grey-500); font-size:12.5px; font-style:italic; }
+
+    /* ── AI BADGE ── */
+    .ai-badge { display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:600; padding:2px 8px; border-radius:var(--radius-pill); background:linear-gradient(135deg,#e8f0fe,#fce8e6); color:var(--g-blue); border:1px solid #c5cef0; }
+
+    /* ── CENTER ── */
+    .center-col { display:flex; flex-direction:column; background:#000; overflow:hidden; }
+    .meeting-toolbar { background:#1c2025; padding:10px 14px; display:flex; align-items:center; gap:10px; flex-shrink:0; border-bottom:1px solid rgba(255,255,255,.08); }
+    .url-field { flex:1; height:38px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); border-radius:var(--radius-pill); color:#fff; font-family:'Roboto',sans-serif; font-size:13px; padding:0 16px; outline:none; transition:border-color 0.2s,background 0.2s; }
+    .url-field::placeholder { color:rgba(255,255,255,.4); }
+    .url-field:focus { border-color:#8ab4f8; background:rgba(255,255,255,.15); }
+    .tb-btn { height:38px; padding:0 18px; border-radius:var(--radius-pill); border:none; font-family:'Google Sans',sans-serif; font-size:13px; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:6px; white-space:nowrap; transition:all 0.2s; }
+    .tb-btn .material-icons-round { font-size:16px; }
+    .tb-btn-blue  { background:var(--g-blue); color:#fff; }
+    .tb-btn-blue:hover { background:var(--g-blue-dark); }
+    .tb-btn-ghost { background:rgba(255,255,255,.1); color:rgba(255,255,255,.8); border:1px solid rgba(255,255,255,.2); }
+    .tb-btn-ghost:hover { background:rgba(255,255,255,.18); }
+    .frame-area { flex:1; position:relative; overflow:hidden; }
+    #meetingFrame { width:100%; height:100%; border:none; display:block; }
+    .frame-bg { position:absolute; inset:0; background:#1c2025; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; }
+    .frame-bg.hidden { display:none; }
+    .meet-logo-big { width:80px; height:80px; background:#2d3748; border-radius:20px; display:flex; align-items:center; justify-content:center; }
+    .frame-bg-title { font-size:20px; font-weight:500; color:rgba(255,255,255,.8); }
+    .frame-bg-sub { font-size:13px; color:rgba(255,255,255,.4); text-align:center; max-width:340px; line-height:1.6; }
+    .frame-bg-hint { display:flex; align-items:center; gap:8px; padding:10px 20px; background:rgba(138,180,248,.12); border:1px solid rgba(138,180,248,.25); border-radius:var(--radius-pill); font-size:13px; color:#8ab4f8; }
+    .frame-bg-hint .material-icons-round { font-size:16px; }
+    .room-row { display:flex; gap:8px; }
+    .room-input { flex:1; height:38px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15); border-radius:var(--radius-pill); color:#fff; font-family:'Roboto',sans-serif; font-size:13px; padding:0 16px; outline:none; transition:border-color 0.2s; }
+    .room-input::placeholder { color:rgba(255,255,255,.35); }
+    .room-input:focus { border-color:#8ab4f8; }
+
+    /* ── TRANSCRIPT ── */
+    .transcript-col { display:flex; flex-direction:column; background:var(--g-surface); border-left:1px solid var(--g-grey-200); overflow:hidden; }
+    .t-header { padding:14px 16px 12px; border-bottom:1px solid var(--g-grey-200); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+    .t-header-left { display:flex; align-items:center; gap:8px; }
+    .t-header-title { font-size:16px; font-weight:500; }
+    .t-count { background:var(--g-blue-light); color:var(--g-blue); font-size:11px; font-weight:600; padding:2px 9px; border-radius:var(--radius-pill); }
+    .t-feed { flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+    .t-feed::-webkit-scrollbar { width:6px; }
+    .t-feed::-webkit-scrollbar-thumb { background:var(--g-grey-200); border-radius:99px; }
+    .t-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; flex:1; color:var(--g-grey-500); font-size:13px; text-align:center; padding:32px; }
+    .t-empty .material-icons-round { font-size:40px; opacity:.35; color:var(--g-grey-700); }
+    .t-bubble { display:flex; flex-direction:column; gap:4px; animation:slideUp 0.25s ease; }
+    @keyframes slideUp { from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)} }
+    .t-bubble-meta { display:flex; align-items:center; gap:8px; }
+    .t-speaker-dot { width:26px; height:26px; border-radius:50%; background:var(--g-blue-light); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--g-blue); flex-shrink:0; }
+    .t-speaker-name { font-size:12px; font-weight:500; color:var(--g-grey-700); }
+    .t-stamp { font-size:11px; color:var(--g-grey-500); margin-left:auto; }
+    .t-bubble-text { background:var(--g-grey-50); border:1px solid var(--g-grey-200); border-radius:0 12px 12px 12px; padding:10px 14px; font-size:13.5px; line-height:1.6; color:var(--g-grey-900); margin-left:34px; }
+    .t-bubble.interim .t-bubble-text { background:#fff; border:1px dashed var(--g-grey-300); color:var(--g-grey-500); font-style:italic; }
+    .t-footer { padding:12px 14px; border-top:1px solid var(--g-grey-200); display:flex; gap:8px; flex-shrink:0; }
+    .t-fab { display:flex; align-items:center; gap:6px; padding:0 16px; height:36px; border-radius:var(--radius-pill); font-family:'Google Sans',sans-serif; font-size:13px; font-weight:500; border:1px solid var(--g-grey-300); background:#fff; color:var(--g-grey-700); cursor:pointer; transition:all 0.15s; }
+    .t-fab:hover { background:var(--g-grey-50); box-shadow:var(--shadow-1); }
+    .t-fab .material-icons-round { font-size:16px; }
+    .t-fab.primary { background:var(--g-blue-light); color:var(--g-blue); border-color:#aecbfa; }
+    .t-fab.primary:hover { background:#d2e3fc; }
+    .t-fab.danger  { color:var(--g-red); border-color:#f28b82; }
+    .t-fab.danger:hover  { background:var(--g-red-light); }
+
+    /* ── MODAL ── */
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:500; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.25s; }
+    .modal-overlay.open { opacity:1; pointer-events:auto; }
+    .modal { background:#fff; border-radius:var(--radius-lg); box-shadow:var(--shadow-3); width:480px; max-width:95vw; overflow:hidden; transform:scale(0.95) translateY(8px); transition:transform 0.25s; }
+    .modal-overlay.open .modal { transform:scale(1) translateY(0); }
+    .modal-header { padding:24px 24px 16px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--g-grey-200); }
+    .modal-title { font-size:18px; font-weight:500; }
+    .modal-body { padding:20px 24px; display:flex; flex-direction:column; gap:16px; }
+    .modal-footer { padding:12px 24px 20px; display:flex; justify-content:flex-end; gap:8px; }
+    .field-group { display:flex; flex-direction:column; gap:6px; }
+    .field-label { font-size:12px; font-weight:500; color:var(--g-grey-700); display:flex; align-items:center; gap:6px; }
+    .field-label .material-icons-round { font-size:14px; }
+    .field-input { height:44px; border:1px solid var(--g-grey-300); border-radius:var(--radius-sm); padding:0 14px; font-family:'Roboto',sans-serif; font-size:14px; color:var(--g-grey-900); outline:none; transition:border-color 0.2s,box-shadow 0.2s; }
+    .field-input:focus { border-color:var(--g-blue); box-shadow:0 0 0 3px rgba(26,115,232,.15); }
+    .field-hint { font-size:11px; color:var(--g-grey-500); }
+    .key-status { display:flex; align-items:center; gap:5px; font-size:11px; margin-top:2px; }
+    .key-status.ok  { color:var(--g-green); }
+    .key-status.bad { color:var(--g-red); }
+    .key-status .material-icons-round { font-size:13px; }
+
+    /* ── SNACKBAR ── */
+    #snackbar { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--g-grey-900); color:#fff; font-family:'Roboto',sans-serif; font-size:14px; padding:12px 24px; border-radius:var(--radius-sm); box-shadow:var(--shadow-3); opacity:0; pointer-events:none; transition:all 0.28s cubic-bezier(.4,0,.2,1); z-index:1000; white-space:nowrap; display:flex; align-items:center; gap:8px; }
+    #snackbar.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #snackbar .material-icons-round { font-size:18px; }
+
+    /* ── DEEPGRAM BADGE ── */
+    .powered-row { display:flex; align-items:center; justify-content:center; gap:10px; padding:6px 0 0; }
+    .powered-badge { font-size:10px; color:var(--g-grey-500); display:flex; align-items:center; gap:4px; }
+    .powered-badge b { color:var(--g-grey-700); }
+
+    /* ── SLIDER ── */
+    .slider-row { display:flex; align-items:center; gap:10px; }
+    .slider-row input[type=range] { flex:1; -webkit-appearance:none; height:4px; border-radius:2px; background:var(--g-grey-200); outline:none; }
+    .slider-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--g-blue); cursor:pointer; box-shadow:0 1px 3px rgba(26,115,232,.4); }
+    .slider-val { min-width:20px; font-size:13px; font-weight:600; color:var(--g-blue); text-align:center; }
+
+    .helper-text { font-size:11px; color:var(--g-grey-500); line-height:1.4; }
+
+    /* loading spinner */
+    .spin { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin .6s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+  </style>
+</head>
+<body>
+
+<!-- ═══════ SETTINGS MODAL ═══════ -->
+<div class="modal-overlay" id="settingsOverlay" onclick="if(event.target===this)closeSettings()">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">API Configuration</span>
+      <button class="icon-btn" onclick="closeSettings()">
+        <span class="material-icons-round">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--g-blue-light);border-radius:var(--radius-sm);padding:12px 14px;font-size:12.5px;color:#174ea6;display:flex;gap:8px;">
+        <span class="material-icons-round" style="font-size:18px;flex-shrink:0;margin-top:1px;">info</span>
+        <span>Your API keys are stored only in memory for this session and never sent anywhere except the respective API endpoints.</span>
+      </div>
+      <div class="field-group">
+        <label class="field-label">
+          <span class="material-icons-round">graphic_eq</span>
+          Deepgram API Key
+        </label>
+        <input class="field-input" id="dgKeyInput" type="password" placeholder="Enter Deepgram API key…"/>
+        <div class="field-hint">Real-time speech-to-text transcription. Get yours at <b>deepgram.com</b></div>
+        <div class="key-status" id="dgKeyStatus"></div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">
+          <span class="material-icons-round">auto_awesome</span>
+          DeepSeek API Key
+        </label>
+        <input class="field-input" id="dsKeyInput" type="password" placeholder="Enter DeepSeek API key…"/>
+        <div class="field-hint">AI-powered meeting summarization. Get yours at <b>platform.deepseek.com</b></div>
+        <div class="key-status" id="dsKeyStatus"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="m-btn m-btn-outline" style="width:auto;padding:0 24px;" onclick="closeSettings()">Cancel</button>
+      <button class="m-btn m-btn-blue" style="width:auto;padding:0 24px;" onclick="saveSettings()">
+        <span class="material-icons-round">save</span> Save Keys
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ HEADER ═══════ -->
+<header>
+  <a class="header-logo" href="#">
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M20.5 16.2h10.9c.3 1.1.5 2.5.5 4 0 5.5-3.7 9.5-9.5 9.5-5.5 0-10-4.5-10-10s4.5-10 10-10c2.7 0 5 1 6.7 2.6l-2.7 2.7C25.3 13.9 24 13.2 22.4 13.2c-3.7 0-6.6 3.1-6.6 6.8s3 6.8 6.6 6.8c3.1 0 5.4-1.8 5.8-4.4H20.5v-3.8z" fill="#4285F4"/>
+      <circle cx="8"  cy="20" r="3" fill="#EA4335"/>
+      <circle cx="20" cy="8"  r="3" fill="#FBBC04"/>
+      <circle cx="32" cy="20" r="3" fill="#34A853"/>
+    </svg>
+    <span class="header-product"><span>Meet</span> Notes</span>
+  </a>
+  <div class="header-divider"></div>
+  <span class="header-badge">✦ AI Minute Taker</span>
+  <div class="header-right">
+    <div class="status-chip" id="statusChip">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusTxt">Idle</span>
+    </div>
+    <button class="icon-btn" title="API Settings" onclick="openSettings()">
+      <span class="material-icons-round">api</span>
+    </button>
+    <button class="icon-btn" title="Clear all" onclick="clearAll()">
+      <span class="material-icons-round">delete_outline</span>
+    </button>
+    <div class="avatar" title="Account">G</div>
+  </div>
+</header>
+
+<!-- ═══════ APP BODY ═══════ -->
+<div class="app-body">
+
+  <!-- ── LEFT SIDEBAR ── -->
+  <div class="sidebar">
+    <div class="sidebar-scroll">
+
+      <!-- Visualizer -->
+      <div>
+        <div class="s-title"><span class="material-icons-round">graphic_eq</span>Audio Input</div>
+        <div class="vis-card">
+          <canvas id="audioCanvas"></canvas>
+          <div class="vis-label" id="volLabel">
+            <span class="material-icons-round" style="color:var(--g-grey-500)">mic</span>Microphone ready
+          </div>
+        </div>
+      </div>
+
+      <!-- Recording controls -->
+      <div>
+        <div class="s-title"><span class="material-icons-round">fiber_manual_record</span>Transcription</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="m-btn m-btn-green" id="startBtn" onclick="startTranscription()">
+            <span class="material-icons-round">play_arrow</span> Start Recording
+          </button>
+          <button class="m-btn m-btn-red" id="stopBtn" onclick="stopTranscription()" disabled>
+            <span class="material-icons-round">stop</span> Stop Recording
+          </button>
+        </div>
+        <div class="powered-row">
+          <div class="powered-badge"><span class="material-icons-round" style="font-size:12px;">bolt</span>Powered by <b>Deepgram Nova-3</b></div>
+        </div>
+      </div>
+
+      <div class="h-divider"></div>
+
+      <!-- Stats -->
+      <div>
+        <div class="s-title"><span class="material-icons-round">bar_chart</span>Session Stats</div>
+        <div class="stats-grid">
+          <div class="stat-tile"><div class="stat-num" id="wordCount">0</div><div class="stat-lbl">Words</div></div>
+          <div class="stat-tile"><div class="stat-num" id="sentCount">0</div><div class="stat-lbl">Sentences</div></div>
+        </div>
+        <div style="margin-top:8px;"><div class="stat-tile"><div class="stat-num" id="durationVal">00:00</div><div class="stat-lbl">Duration</div></div></div>
+      </div>
+
+      <div class="h-divider"></div>
+
+      <!-- DeepSeek Summarize -->
+      <div>
+        <div class="s-title"><span class="material-icons-round">auto_awesome</span>AI Summary <span class="ai-badge">✦ DeepSeek</span></div>
+        <div style="margin-bottom:10px;">
+          <div class="s-title" style="font-size:10px;margin-bottom:5px;">Key points to extract</div>
+          <div class="slider-row">
+            <input type="range" min="2" max="10" value="5" id="pointsRange" oninput="document.getElementById('pointsVal').textContent=this.value"/>
+            <div class="slider-val" id="pointsVal">5</div>
+          </div>
+        </div>
+        <button class="m-btn m-btn-blue" id="summarizeBtn" onclick="summarizeMeeting()" style="margin-bottom:10px;">
+          <span class="material-icons-round">auto_fix_high</span> Generate Summary
+        </button>
+        <div class="summary-card" id="summaryCard">
+          <span class="summary-empty">AI summary will appear here after you click Generate Summary.</span>
+        </div>
+        <div class="powered-row" style="margin-top:4px;">
+          <div class="powered-badge"><span class="material-icons-round" style="font-size:12px;">psychology</span>Powered by <b>DeepSeek Chat</b></div>
+        </div>
+      </div>
+
+      <div class="h-divider"></div>
+
+      <!-- Export -->
+      <div>
+        <div class="s-title"><span class="material-icons-round">download</span>Export</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="m-btn m-btn-tonal" onclick="exportTranscript('txt')">
+            <span class="material-icons-round">text_snippet</span> Export as .txt
+          </button>
+          <button class="m-btn m-btn-outline" onclick="exportTranscript('md')">
+            <span class="material-icons-round">article</span> Export as .md
+          </button>
+        </div>
+        <div class="helper-text" style="margin-top:8px;padding:0 4px;">Includes full transcript + AI summary.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── CENTER: JITSI MEET ── -->
+  <div class="center-col">
+    <div class="meeting-toolbar">
+      <div class="room-row" style="flex:1;gap:10px;">
+        <input class="room-input" id="roomInput" type="text" placeholder="Room name (e.g. my-team-standup)"/>
+        <button class="tb-btn tb-btn-blue" onclick="joinJitsi()">
+          <span class="material-icons-round">video_call</span> Join
+        </button>
+        <button class="tb-btn tb-btn-ghost" onclick="createRoom()">
+          <span class="material-icons-round">add</span> New Room
+        </button>
+      </div>
+    </div>
+    <div class="frame-area">
+      <div class="frame-bg" id="framePlaceholder">
+        <div class="meet-logo-big">
+          <svg viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="56" height="56" rx="14" fill="#2d3748"/>
+            <path d="M10 20a4 4 0 014-4h20a4 4 0 014 4v16a4 4 0 01-4 4H14a4 4 0 01-4-4V20z" fill="#4285F4"/>
+            <path d="M38 24l8-6v20l-8-6V24z" fill="#34A853"/>
+          </svg>
+        </div>
+        <div class="frame-bg-title">Jitsi Meet Integration</div>
+        <div class="frame-bg-sub">Enter a room name above and click <strong style="color:#8ab4f8">Join</strong>, or click <strong style="color:#8ab4f8">New Room</strong> to create a random room instantly.</div>
+        <div class="frame-bg-hint">
+          <span class="material-icons-round">info</span>
+          Powered by Jitsi Meet — open-source video conferencing
+        </div>
+      </div>
+      <iframe id="meetingFrame"
+        allow="camera; microphone; display-capture; autoplay; fullscreen; clipboard-write"
+        allowfullscreen></iframe>
+    </div>
+  </div>
+
+  <!-- ── RIGHT: LIVE TRANSCRIPT ── -->
+  <div class="transcript-col">
+    <div class="t-header">
+      <div class="t-header-left">
+        <span class="material-icons-round" style="color:var(--g-blue);font-size:20px;">record_voice_over</span>
+        <span class="t-header-title">Live Transcript</span>
+        <span class="t-count" id="tCount">0</span>
+      </div>
+      <button class="icon-btn" onclick="copyTranscript()" title="Copy all">
+        <span class="material-icons-round" style="font-size:18px;">content_copy</span>
+      </button>
+    </div>
+    <div class="t-feed" id="tFeed">
+      <div class="t-empty" id="tEmpty">
+        <span class="material-icons-round">mic_none</span>
+        Press <strong>Start Recording</strong><br/>to see live transcription here.
+      </div>
+    </div>
+    <div class="t-footer">
+      <button class="t-fab primary" onclick="exportTranscript('txt')">
+        <span class="material-icons-round">download</span> Export
+      </button>
+      <button class="t-fab" onclick="copyTranscript()">
+        <span class="material-icons-round">content_copy</span> Copy
+      </button>
+      <button class="t-fab danger" onclick="clearTranscript()">
+        <span class="material-icons-round">delete_outline</span> Clear
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- SNACKBAR -->
+<div id="snackbar"></div>
+
+<script>
+/* ════════════════════════════════════════
+   STATE
+════════════════════════════════════════ */
+let DEEPGRAM_KEY  = '';
+let DEEPSEEK_KEY  = '';
+
+let dgSocket      = null;
+let mediaRecorder = null;
+let micStream     = null;
+let isRecording   = false;
+
+let transcript    = [];
+let fullText      = '';
+let wordTotal     = 0;
+let sentenceTotal = 0;
+let sessionStart  = null;
+let timerID       = null;
+
+let audioCtx      = null;
+let analyser      = null;
+let animFrame     = null;
+let vizStream     = null;
+
+let interimBubble = null;
+
+/* ════════════════════════════════════════
+   SETTINGS MODAL
+════════════════════════════════════════ */
+function openSettings() {
+  document.getElementById('dgKeyInput').value = DEEPGRAM_KEY;
+  document.getElementById('dsKeyInput').value = DEEPSEEK_KEY;
+  updateKeyStatus();
+  document.getElementById('settingsOverlay').classList.add('open');
+}
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('open');
+}
+function saveSettings() {
+  const dg = document.getElementById('dgKeyInput').value.trim();
+  const ds = document.getElementById('dsKeyInput').value.trim();
+  if (!dg) { snack('warning','Please enter your Deepgram API key.'); return; }
+  if (!ds) { snack('warning','Please enter your DeepSeek API key.'); return; }
+  DEEPGRAM_KEY = dg;
+  DEEPSEEK_KEY = ds;
+  updateKeyStatus();
+  closeSettings();
+  snack('check_circle','API keys saved successfully.');
+}
+function updateKeyStatus() {
+  const dgEl = document.getElementById('dgKeyStatus');
+  const dsEl = document.getElementById('dsKeyStatus');
+  const dg   = document.getElementById('dgKeyInput').value.trim();
+  const ds   = document.getElementById('dsKeyInput').value.trim();
+  dgEl.innerHTML = dg
+    ? `<span class="material-icons-round">check_circle</span><span>Key entered</span>`
+    : `<span class="material-icons-round">error_outline</span><span>Required</span>`;
+  dgEl.className = `key-status ${dg?'ok':'bad'}`;
+  dsEl.innerHTML = ds
+    ? `<span class="material-icons-round">check_circle</span><span>Key entered</span>`
+    : `<span class="material-icons-round">error_outline</span><span>Required</span>`;
+  dsEl.className = `key-status ${ds?'ok':'bad'}`;
+}
+document.getElementById('dgKeyInput').addEventListener('input', updateKeyStatus);
+document.getElementById('dsKeyInput').addEventListener('input', updateKeyStatus);
+
+/* ════════════════════════════════════════
+   JITSI MEET
+════════════════════════════════════════ */
+function createRoom() {
+  const adj  = ['swift','bright','calm','bold','smart','clear','prime'];
+  const noun = ['falcon','summit','bridge','spark','orbit','wave','nexus'];
+  const rand = () => arr => arr[Math.floor(Math.random()*arr.length)];
+  const r    = rand();
+  const name = `${r(adj)}-${r(noun)}-${Math.floor(Math.random()*9000)+1000}`;
+  document.getElementById('roomInput').value = name;
+  joinJitsi();
+}
+
+function joinJitsi() {
+  const room = document.getElementById('roomInput').value.trim().replace(/\s+/g,'-');
+  if (!room) { snack('warning','Enter a room name first.'); return; }
+  const url = `https://meet.jit.si/${encodeURIComponent(room)}`;
+  document.getElementById('meetingFrame').src = url;
+  document.getElementById('framePlaceholder').classList.add('hidden');
+  snack('video_call',`Joining room: ${room}`);
+}
+
+/* ════════════════════════════════════════
+   AUDIO VISUALIZER
+════════════════════════════════════════ */
+async function startViz() {
+  try {
+    vizStream = await navigator.mediaDevices.getUserMedia({ audio:true, video:false });
+    audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+    analyser  = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    audioCtx.createMediaStreamSource(vizStream).connect(analyser);
+    drawViz();
+  } catch(e) { /* silent */ }
+}
+
+function stopViz() {
+  if (animFrame) cancelAnimationFrame(animFrame);
+  vizStream?.getTracks().forEach(t=>t.stop());
+  audioCtx?.close();
+  audioCtx = analyser = vizStream = null;
+  const cv = document.getElementById('audioCanvas');
+  cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+  document.getElementById('volLabel').innerHTML =
+    `<span class="material-icons-round" style="font-size:14px;color:var(--g-grey-500)">mic_off</span>Microphone stopped`;
+}
+
+function drawViz() {
+  const cv  = document.getElementById('audioCanvas');
+  const ctx = cv.getContext('2d');
+  cv.width  = cv.offsetWidth * devicePixelRatio;
+  cv.height = cv.offsetHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const W = cv.offsetWidth, H = cv.offsetHeight;
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  (function loop() {
+    animFrame = requestAnimationFrame(loop);
+    analyser.getByteFrequencyData(buf);
+    ctx.clearRect(0,0,W,H);
+    const bw = W / buf.length * 2.6;
+    let x = 0;
+    buf.forEach(v => {
+      const pct = v/255, h = pct*H;
+      const g = ctx.createLinearGradient(0,H-h,0,H);
+      g.addColorStop(0,`rgba(26,115,232,${0.3+pct*0.7})`);
+      g.addColorStop(1,`rgba(52,168,83,${0.2+pct*0.5})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x,H-h,Math.max(bw-1,1),h,2);
+      else ctx.rect(x,H-h,Math.max(bw-1,1),h);
+      ctx.fill();
+      x += bw+1;
+    });
+    const avg = buf.reduce((a,b)=>a+b,0)/buf.length;
+    document.getElementById('volLabel').innerHTML =
+      `<span class="material-icons-round" style="font-size:14px;color:${avg>40?'var(--g-green)':'var(--g-grey-500)'}">mic</span>
+       ${avg<5?'Silence…':avg<40?'Listening…':avg<80?'🎙 Speaking…':'📢 Loud audio'}`;
+  })();
+}
+
+/* ════════════════════════════════════════
+   DEEPGRAM WEBSOCKET TRANSCRIPTION
+════════════════════════════════════════ */
+async function startTranscription() {
+  if (!DEEPGRAM_KEY) {
+    openSettings();
+    snack('api','Please configure your Deepgram API key first.');
+    return;
+  }
+
+  try {
+    // Get microphone stream
+    micStream = await navigator.mediaDevices.getUserMedia({ audio:true, video:false });
+  } catch(e) {
+    snack('mic_off','Microphone access denied. Please allow microphone permissions.');
+    return;
+  }
+
+  // Connect to Deepgram via WebSocket (browser-compatible auth via subprotocol)
+  dgSocket = new WebSocket(
+    'wss://api.deepgram.com/v1/listen?model=nova-3&punctuate=true&language=en-US&endpointing=300&interim_results=true&smart_format=true',
+    ['token', DEEPGRAM_KEY]
+  );
+  dgSocket.binaryType = 'arraybuffer';
+
+  dgSocket.onopen = () => {
+    console.log('Deepgram connected');
+    // Start MediaRecorder to stream audio to Deepgram
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus'
+      : MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : 'audio/ogg;codecs=opus';
+
+    mediaRecorder = new MediaRecorder(micStream, { mimeType });
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0 && dgSocket && dgSocket.readyState === WebSocket.OPEN) {
+        dgSocket.send(e.data);
+      }
+    };
+    mediaRecorder.start(250); // 250ms chunks
+  };
+
+  dgSocket.onmessage = (msg) => {
+    try {
+      const data = JSON.parse(msg.data);
+      if (data.type === 'Results') {
+        const alt  = data.channel?.alternatives?.[0];
+        const text = alt?.transcript?.trim();
+        if (!text) return;
+        if (data.is_final) {
+          clearInterim();
+          addEntry(text);
+        } else {
+          setInterim(text);
+        }
+      }
+    } catch(e) { /* ignore parse errors */ }
+  };
+
+  dgSocket.onerror = (e) => {
+    console.error('Deepgram error:', e);
+    snack('error_outline','Deepgram connection error. Check your API key.');
+    stopTranscription();
+  };
+
+  dgSocket.onclose = (e) => {
+    if (isRecording) {
+      console.log('Deepgram closed unexpectedly, code:', e.code);
+    }
+  };
+
+  isRecording  = true;
+  sessionStart = Date.now();
+  timerID      = setInterval(tickTimer, 1000);
+
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('stopBtn').disabled  = false;
+  setStatus('rec','Recording');
+  await startViz();
+  snack('fiber_manual_record','Recording started – Deepgram active');
+}
+
+function stopTranscription() {
+  isRecording = false;
+
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+    mediaRecorder = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+  }
+  if (dgSocket) {
+    if (dgSocket.readyState === WebSocket.OPEN) {
+      dgSocket.send(JSON.stringify({ type:'CloseStream' }));
+      dgSocket.close();
+    }
+    dgSocket = null;
+  }
+
+  clearInterim();
+  stopViz();
+  clearInterval(timerID);
+
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled  = true;
+  setStatus('idle','Idle');
+  snack('stop','Recording stopped');
+}
+
+/* ════════════════════════════════════════
+   TRANSCRIPT ENTRIES
+════════════════════════════════════════ */
+function addEntry(text) {
+  if (!text) return;
+  const time = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  transcript.push({ text, time });
+  fullText      += (fullText?' ':'') + text;
+  wordTotal     += text.split(/\s+/).filter(Boolean).length;
+  sentenceTotal++;
+  updateStats();
+  renderBubble({ text, time }, false);
+}
+
+function renderBubble({ text, time }, isInterim) {
+  const feed = document.getElementById('tFeed');
+  document.getElementById('tEmpty')?.remove();
+
+  const div = document.createElement('div');
+  div.className = 't-bubble' + (isInterim ? ' interim' : '');
+  div.innerHTML = `
+    <div class="t-bubble-meta">
+      <div class="t-speaker-dot">S</div>
+      <span class="t-speaker-name">Speaker</span>
+      <span class="t-stamp">${time}</span>
+    </div>
+    <div class="t-bubble-text">${escHtml(text)}</div>`;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+
+  if (isInterim) interimBubble = div;
+  document.getElementById('tCount').textContent = transcript.length;
+}
+
+function setInterim(text) {
+  if (!text) return;
+  clearInterim();
+  const time = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  renderBubble({ text, time }, true);
+}
+
+function clearInterim() {
+  interimBubble?.remove();
+  interimBubble = null;
+}
+
+/* ════════════════════════════════════════
+   DEEPSEEK SUMMARIZATION
+════════════════════════════════════════ */
+async function summarizeMeeting() {
+  if (!fullText.trim()) { snack('warning','No transcript to summarize yet.'); return; }
+  if (!DEEPSEEK_KEY) {
+    openSettings();
+    snack('api','Please configure your DeepSeek API key first.');
+    return;
+  }
+
+  const btn = document.getElementById('summarizeBtn');
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spin"></span> Generating…`;
+
+  const points = document.getElementById('pointsRange').value;
+  const box    = document.getElementById('summaryCard');
+  box.innerHTML = '<span class="summary-empty">⏳ DeepSeek is analyzing your meeting…</span>';
+
+  try {
+    const res = await fetch('https://api.deepseek.com/v1/chat/completions', {
+      method : 'POST',
+      headers: {
+        'Content-Type' : 'application/json',
+        'Authorization': `Bearer ${DEEPSEEK_KEY}`
+      },
+      body: JSON.stringify({
+        model      : 'deepseek-chat',
+        temperature: 0.3,
+        max_tokens : 700,
+        messages   : [
+          {
+            role   : 'system',
+            content: `You are an expert meeting minute taker. Summarize meeting transcripts into clear, concise bullet points. Focus on decisions made, action items, and key discussion points. Be professional and precise.`
+          },
+          {
+            role   : 'user',
+            content: `Please summarize the following meeting transcript into exactly ${points} key bullet points. Format each point starting with "•". Be concise and professional:\n\n${fullText}`
+          }
+        ]
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(()=>({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+
+    const data    = await res.json();
+    const summary = data.choices?.[0]?.message?.content?.trim();
+
+    if (summary) {
+      box.innerHTML = summary.split('\n').map(line =>
+        line.trim().startsWith('•')
+          ? `<div style="display:flex;gap:8px;margin-bottom:6px;"><span style="color:var(--g-blue);flex-shrink:0;">•</span><span>${escHtml(line.replace(/^•\s*/,''))}</span></div>`
+          : line.trim() ? `<p style="margin-bottom:4px;">${escHtml(line)}</p>` : ''
+      ).join('');
+      snack('auto_fix_high','Summary generated by DeepSeek ✦');
+    } else {
+      box.innerHTML = '<span class="summary-empty">No summary returned. Try again.</span>';
+    }
+  } catch(e) {
+    console.error('DeepSeek error:', e);
+    box.innerHTML = `<span class="summary-empty" style="color:var(--g-red)">❌ Error: ${escHtml(e.message)}. Check your API key.</span>`;
+    snack('error_outline', `DeepSeek error: ${e.message}`);
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = `<span class="material-icons-round">auto_fix_high</span> Generate Summary`;
+}
+
+/* ════════════════════════════════════════
+   EXPORT
+════════════════════════════════════════ */
+function exportTranscript(fmt) {
+  if (!transcript.length) { snack('warning','No transcript to export.'); return; }
+  const summaryEl = document.getElementById('summaryCard');
+  const summary   = summaryEl.innerText?.trim() || 'Not generated.';
+  let content = '';
+
+  if (fmt === 'md') {
+    content  = `# Meeting Notes\n_Generated by Google Meet Notes · AI Minute Taker_\n_Date: ${new Date().toLocaleString()}_\n\n`;
+    content += `---\n\n## ✦ AI Summary (DeepSeek)\n\n${summary}\n\n---\n\n`;
+    content += `## 🎙 Full Transcript\n\n`;
+    transcript.forEach(({text,time}) => content += `**[${time}]** ${text}\n\n`);
+  } else {
+    content  = `GOOGLE MEET NOTES — AI MINUTE TAKER\n`;
+    content += `Generated: ${new Date().toLocaleString()}\n`;
+    content += `${'═'.repeat(55)}\n\n`;
+    content += `AI SUMMARY (DeepSeek)\n${'─'.repeat(30)}\n${summary}\n\n`;
+    content += `${'═'.repeat(55)}\n\nFULL TRANSCRIPT\n${'─'.repeat(30)}\n`;
+    transcript.forEach(({text,time}) => content += `[${time}]  ${text}\n`);
+    content += `\n${'═'.repeat(55)}\n`;
+    content += `Words: ${wordTotal} | Sentences: ${sentenceTotal}\n`;
+  }
+
+  const a = Object.assign(document.createElement('a'),{
+    href    : URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'})),
+    download: `meet-notes-${Date.now()}.${fmt}`
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+  snack('download_done',`Exported as .${fmt}`);
+}
+
+function copyTranscript() {
+  if (!transcript.length) { snack('info','Nothing to copy.'); return; }
+  const text = transcript.map(e=>`[${e.time}] ${e.text}`).join('\n');
+  navigator.clipboard.writeText(text).then(()=>snack('content_copy','Copied to clipboard'));
+}
+
+/* ════════════════════════════════════════
+   UI HELPERS
+════════════════════════════════════════ */
+function setStatus(state, label) {
+  const chip = document.getElementById('statusChip');
+  const dot  = document.getElementById('statusDot');
+  chip.className = `status-chip${state==='rec'?' rec':state==='live'?' live':''}`;
+  dot.className  = `status-dot${state==='rec'?' blink':''}`;
+  document.getElementById('statusTxt').textContent = label;
+}
+
+function updateStats() {
+  document.getElementById('wordCount').textContent = wordTotal;
+  document.getElementById('sentCount').textContent = sentenceTotal;
+}
+
+function tickTimer() {
+  if (!sessionStart) return;
+  const s = Math.floor((Date.now()-sessionStart)/1000);
+  document.getElementById('durationVal').textContent =
+    `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+
+function clearTranscript() {
+  transcript = []; fullText = ''; wordTotal = 0; sentenceTotal = 0;
+  updateStats();
+  document.getElementById('tCount').textContent = '0';
+  document.getElementById('durationVal').textContent = '00:00';
+  document.getElementById('tFeed').innerHTML =
+    `<div class="t-empty" id="tEmpty">
+      <span class="material-icons-round">mic_none</span>
+      Transcript cleared.
+    </div>`;
+}
+
+function clearAll() {
+  if (isRecording) stopTranscription();
+  clearTranscript();
+  document.getElementById('summaryCard').innerHTML =
+    '<span class="summary-empty">AI summary will appear here after you click Generate Summary.</span>';
+  document.getElementById('roomInput').value = '';
+  document.getElementById('meetingFrame').src = '';
+  document.getElementById('framePlaceholder').classList.remove('hidden');
+  snack('delete_outline','All cleared');
+}
+
+let _snackT;
+function snack(icon, msg) {
+  const el = document.getElementById('snackbar');
+  el.innerHTML = `<span class="material-icons-round">${icon}</span>${msg}`;
+  el.classList.add('show');
+  clearTimeout(_snackT);
+  _snackT = setTimeout(()=>el.classList.remove('show'), 3200);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ── On load: prompt for keys ── */
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    openSettings();
+    snack('api','Please enter your API keys to get started.');
+  }, 600);
+});
+</script>
+</body>
+</html>
